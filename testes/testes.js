@@ -8,7 +8,10 @@
   const pixel = async p => { const c = document.createElement('canvas'); await desenhar(c, p, 0, 200, urlFoto); return c.toDataURL(); };
   await ate(() => est.pronto && est.ia?.maxImagens);
 
-  await teste('marca completa', () => { const f = ['id', 'slug', 'nome', 'quem', 'instagram', 'assinatura', 'fonte', 'cor', 'temas', 'temaLista', 'simbolo', 'estiloImagem', 'fotos', 'logos', 'paleta', 'textos', 'exemplos', 'guia', 'css', 'regras', 'editorias'].filter(k => MARCA[k] == null); return f.length ? f : true; });
+  await teste('marca completa', () => { const f = ['id', 'slug', 'nome', 'quem', 'instagram', 'assinatura', 'fonte', 'cor', 'temas', 'temaLista', 'estiloImagem', 'fotos', 'logos', 'paleta', 'textos', 'exemplos', 'guia', 'css', 'regras', 'editorias'].filter(k => MARCA[k] == null); return f.length ? f : true; });
+  await teste('nada ficou por preencher', async () => { const t = JSON.stringify(MARCA) + await (await fetch('/index.html')).text() + await (await fetch('/marca.css')).text(); return !/PREENCHER|__[A-Z]+__/.test(t); });
+  await teste('tema da lista e exemplos são válidos', () => !!TEMAS[MARCA.temaLista] && MARCA.exemplos.every(e => TEMAS[e.tema]) && Object.keys(LAYOUTS).every(l => MARCA.exemplos.some(e => e.layout === l)));
+  await teste('logos do motor existem', async () => { const f = []; for (const n of ['logo-horizontal-branco', 'logo-icone-branco', 'logo-icone-cor', 'favicon']) if (!(await fetch(`assets/${n}.png`)).ok) f.push(n); return f.length ? f : true; });
   await teste('arquivos da marca existem', async () => { const us = [...MARCA.fotos, ...MARCA.autores || []].map(f => f.src).concat(MARCA.logos.map(([f, c]) => `assets/logo-${f}-${c}.png`), MARCA.editorias.flatMap(e => (e._refs || []).map(r => `assets/ref-${r}.jpg`))); const f = []; for (const u of us) if (!(await fetch(u)).ok) f.push(u); return f.length ? f : true; });
   await teste('todos os layouts e temas desenham', async () => { const v = new Set(); let n = 0; for (const l of Object.keys(LAYOUTS)) for (const t of Object.keys(TEMAS)) { v.add(await pixel(post({ slides: [{ layout: l, t: 'Título', s: 'Apoio', itens: [{ t: 'A', d: 'b' }], tema: t }] }))); n++; } return v.size === n || [v.size, n]; });
 
@@ -30,6 +33,14 @@
     __calls.length = 0; await gerarMes(2030, 4); await ate(() => !img.fazendo.size); const n = Object.values(__D.posts).filter(p => p.data.startsWith('2030-05')).length, falta = pendentes(2030, 4).length;
     const comImg = __calls.some(c => c.imgs), marca = __calls.filter(c => c.p.includes('EDITORIA:')).every(c => c.p.includes(MARCA.quem)); return n > 0 && !falta && marca && (comImg || !MARCA.editorias.some(e => e._refs?.length)) || { n, falta, marca, comImg }; });
   await teste('duas janelas gerando não duplicam', async () => { const ed = [...base.editorias.keys()][0], d = pendentes(2030, 5).find(v => v.ed === ed).data; const g = gerarMes(2030, 5, ed); __fora('posts/fora', post({ ed, data: d, planejado: d })); await g; await ate(() => !img.fazendo.size); return Object.values(__D.posts).filter(p => p.ed === ed && p.data === d).length === 1; });
+  await teste('título comprido não passa pelo círculo da seta', async () => {
+    const P = CanvasRenderingContext2D.prototype, f = P.fillText, x = []; P.fillText = function (t, a, b) { if (this.font.includes('900')) x.push([a + this.measureText(t).width, b]); return f.apply(this, arguments); };
+    for (const t of ['Como escolher a primeira planta', 'Planejamento de conteúdo para equipes']) await desenhar(document.createElement('canvas'), post({ slides: [{ layout: 'destaque', t, s: 'Comece pela luz', tema: TEMA0 }] }), 0, 1080);
+    P.fillText = f; return x.length > 1 && x.every(([d, b]) => d < 812 || b < 1088) || x; });
+  await teste('editoria de fotos reais não gera imagem', async () => {
+    await gravar('editorias', 'real', { titulo: 'Real', desc: 'x', formato: 'estatico', prop: '4:5', idioma: 'Português', freq: 'mes', dias: [1], hora: '09:00', refs: [], refTxt: '', web: false, fotoReal: true, ativa: true, em: 1 });
+    __calls.length = 0; await gerarMes(2030, 7, 'real'); const ps = Object.values(__D.posts).filter(p => p.ed === 'real');
+    return ps.length > 0 && ps.every(p => p.slides.every(s => !s.cena)) && __calls.some(c => c.p.includes('só fotos reais')) || ps; });
   if (MARCA.citacoes) await teste('nenhuma citação é salva sem retrato', () => Object.values(__D.posts).flatMap(p => p.slides).every(s => s.layout !== 'frase' || !!urlFoto(s.foto)));
   await teste('sem Magnific, avisa em vez de quebrar', async () => { const m = __mag.modo; __mag.modo = 'needs_reauth'; await gravar('posts', 't4', post({ slides: [{ layout: 'texto', t: 'a', s: '', tema: TEMA0, foto: null, cena: 'A person' }] })); const r = await imagensDoPost('t4'); __mag.modo = m; return r === false && /expirou/.test($('#toast').textContent); });
   await teste('salvar editoria pelo formulário', async () => { await abre('calendario'); await espera(200); $('[data-ed]').click(); const id = $('[data-ed]').dataset.ed; $('#f-tit').value = 'Renomeada'; __patches.length = 0; $('#dlg form').requestSubmit(); await espera(500); return __D.editorias[id].titulo === 'Renomeada' && __patches.length === 1 && igual(__patches[0][1], ['titulo']) || __patches; });

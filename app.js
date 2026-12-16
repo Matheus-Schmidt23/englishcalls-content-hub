@@ -105,7 +105,21 @@ const exemplo = i => ({ prop: '4:5', slides: [EXEMPLOS[i]] });
 const PORTAS = [['identidade', 'Identidade visual', 'Logos em PNG, cores, fontes e a folha de estilos para usar na IA.'], ['calendario', 'Calendário de publicações', 'Cadastre editorias, defina a frequência e gere os posts e as legendas do mês.'], ['editor', 'Editor de postagens', 'Ajuste texto, foto, layout e legenda. Baixe a arte final em PNG.']];
 function telaInicio() {
   app.innerHTML = `<section class="inicio"><h1>Hub de conteúdo</h1><p>Da marca ao post pronto: consulte a identidade, planeje o mês e ajuste cada arte.</p>
-  <div class="portas">${PORTAS.map(([r, t, d]) => `<a class="porta" href="#${r}"><span class="capa"><img src="assets/capa-${r}.jpg" width="1100" height="1100" alt=""></span><span class="tx"><h2>${t}</h2><p>${d}</p></span></a>`).join('')}</div></section>`;
+  <div class="portas">${PORTAS.map(([r, t, d]) => `<a class="porta" href="#${r}"><span class="capa"><img src="assets/capa-${r}.jpg" width="1100" height="1100" alt="" data-capa="${r}"></span><span class="tx"><h2>${t}</h2><p>${d}</p></span></a>`).join('')}</div></section>`;
+  document.querySelectorAll('[data-capa]').forEach(i => i.onerror = () => capaAuto(i));
+}
+/* hub sem capas próprias: monta cada uma com o logo e as artes da marca */
+async function capaAuto(el) {
+  const r = el.dataset.capa, c = document.createElement('canvas'), x = c.getContext('2d'), n = EXEMPLOS.length;
+  c.width = c.height = 1100; c.style.width = '100%'; c.style.display = 'block'; el.replaceWith(c);
+  x.fillStyle = r === 'calendario' ? MARCA.cor.apoio : MARCA.cor.principal; x.fillRect(0, 0, 1100, 1100);
+  const arte = async (i, l) => { const a = document.createElement('canvas'); await desenhar(a, exemplo(i), 0, l, urlFoto); return a; };
+  if (r === 'identidade') {
+    const l = await carregar('assets/logo-icone-branco.png'), k = l && 480 / Math.max(l.width, l.height);
+    if (l) x.drawImage(l, 550 - l.width * k / 2, 550 - l.height * k / 2, l.width * k, l.height * k);
+  } else if (r === 'calendario') {
+    for (let i = 0; i < 6; i++) x.drawImage(await arte(i % n, 290), 85 + i % 3 * 320, 173 + Math.floor(i / 3) * 392);
+  } else { const a = await arte(0, 680); x.translate(550, 550); x.rotate(-.06); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 60; x.drawImage(a, -340, -425); }
 }
 
 /* ---------- identidade ---------- */
@@ -118,7 +132,7 @@ function telaIdentidade() {
     <div class="logos">${LOGOS.map(([f, c, n, u]) => `<article class="logo"><div class="v" style="background:${c === 'cor' ? '#fff' : TX.fundoLogo}"><img src="assets/logo-${f}-${c}.png" alt="Logo ${esc(MARCA.nome)}, ${esc(n)}"></div><footer><div><h3>${n}</h3><small>${u}</small></div><button class="b" data-logo="${f}-${c}">${ic('baixa')}PNG</button></footer></article>`).join('')}</div></section>
   <section class="sec"><h2>Cores</h2><p>Clique em uma cor para copiar o código.</p>
     <div class="cores">${PALETA.map(([n, h, u, i]) => `<button style="background:${h};color:${i}" data-cor="${h}"><b>${n}</b>${h}<span>${u}</span></button>`).join('')}</div></section>
-  <section class="sec"><h2>Tipografia</h2><p>${MARCA.fonte} em todas as peças. Gratuita no <a href="${MARCA.fontePagina}" target="_blank" rel="noopener">Google Fonts</a>.</p>
+  <section class="sec"><h2>Tipografia</h2><p>${MARCA.fonte} em todas as peças.${MARCA.fontePagina ? ` Gratuita no <a href="${MARCA.fontePagina}" target="_blank" rel="noopener">Google Fonts</a>.` : ''}</p>
     <div class="tipo"><div class="g">${TX.tipoGrande}</div><dl>${TX.tipos.map(([n, w, t]) => `<div><dt>${n}</dt><dd style="font-weight:${w === 'i' ? '500;font-style:italic' : w}${w === 700 ? ';letter-spacing:.06em' : ''}">${t}</dd></div>`).join('')}</dl></div></section>
   <section class="sec"><h2>Modelos de arte</h2><p>Os ${EXEMPLOS.length} layouts que o gerador e o editor usam, baseados nos posts da marca.</p>
     <div class="modelos">${EXEMPLOS.map(e => `<figure><canvas></canvas><figcaption>${LAYOUTS[e.layout].n}</figcaption></figure>`).join('')}</div></section>
@@ -247,6 +261,7 @@ function formEditoria(id) {
   <p class="dica" id="f-qt" style="margin-top:-8px"></p>
   <div><span class="lb">Idioma</span>${radio('idioma', ['Inglês', 'Português', 'Bilíngue'].map(k => [k, k]), e.idioma)}</div>
   <label class="chk"><input type="checkbox" id="f-web" ${e.web ? 'checked' : ''}><span>Confirmar fatos e citações na web. A geração fica mais lenta.</span></label>
+  <label class="chk"><input type="checkbox" id="f-real" ${e.fotoReal ? 'checked' : ''}><span>Só fotos reais: a IA não gera imagens, você coloca a foto no editor.</span></label>
   <label class="chk"><input type="checkbox" id="f-ativa" ${e.ativa !== false ? 'checked' : ''}><span>Editoria ativa: entra na geração do mês</span></label>
   <div class="pe">${id ? `<button type="button" class="b x" data-x>${ic('lixo')}Excluir</button>` : ''}<button type="button" class="b" data-n>Cancelar</button><button class="b p">Salvar editoria</button></div></form>`);
   const f = $('form', dlg), marc = l => $$(`[name=dias${l}]:checked`, f).map(x => +x.value), alt = () => $('#f-freq').value === 'quinzena';
@@ -264,7 +279,7 @@ function formEditoria(id) {
   if (id) $('[data-x]', f).onclick = async () => { fechar(); if (await confirmar('Excluir esta editoria?', `“${e.titulo}” deixa de gerar publicações. As que já existem continuam no calendário.`, 'Excluir')) { if (cal.f === id) cal.f = ''; gravar('editorias', id, null); } };
   f.onsubmit = x => { x.preventDefault(); const fr = freqDe(), { fase, diasA, diasB, ...resto } = e; if (!fr.dias.length) return avisar('Escolha pelo menos um dia da semana.');
     const v = n => $(`[name=${n}]:checked`, f).value;
-    const antes = e.refs || [], novo = { ...resto, titulo: $('#f-tit').value.trim(), desc: $('#f-desc').value.trim(), refs, refTxt: $('#f-ref').value.trim(), formato: v('formato'), prop: v('prop'), idioma: v('idioma'), ...fr, hora: $('#f-hora').value, web: $('#f-web').checked, ativa: $('#f-ativa').checked, em: e.em || Date.now() };
+    const antes = e.refs || [], novo = { ...resto, titulo: $('#f-tit').value.trim(), desc: $('#f-desc').value.trim(), refs, refTxt: $('#f-ref').value.trim(), formato: v('formato'), prop: v('prop'), idioma: v('idioma'), ...fr, hora: $('#f-hora').value, web: $('#f-web').checked, ...(e.fotoReal || $('#f-real').checked ? { fotoReal: $('#f-real').checked } : {}), ativa: $('#f-ativa').checked, em: e.em || Date.now() };
     fechar(); guardarRefs(refs).then(async r => { /* as imagens vão para o armazenamento de arquivos; o documento guarda só o endereço */
       if (await salvar('editorias', id || 'e' + novoId(), { ...novo, refs: r }, id ? e : null)) for (const a of antes) if (a.blob && !r.some(x => x.blob === a.blob)) est.arquivos?.apagar(a.blob).catch(() => {}); }); };
 }
@@ -306,7 +321,7 @@ function telaEditor() {
     <select id="e-prop" aria-label="Proporção">${Object.keys(ALTURA).map(k => `<option ${p.prop === k ? 'selected' : ''}>${k}</option>`).join('')}</select><select id="e-st" aria-label="Situação">${Object.entries(ST).map(([k, n]) => `<option value="${k}" ${p.status === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <button class="b x ic" data-x aria-label="Excluir publicação">${ic('lixo')}</button><button class="b p" data-png>${ic('baixa')}${p.slides.length > 1 ? `Baixar ${p.slides.length} artes` : 'Baixar PNG'}</button></div>
   <div class="ed-corpo"><section class="painel"><div class="seg" role="tablist">${[['texto', 'Conteúdo'], ['visual', 'Visual'], ['legenda', 'Legenda']].map(([k, n]) => `<button role="tab" data-aba="${k}" aria-selected="${E.aba === k}">${n}</button>`).join('')}</div><div class="campos"></div>
-    <div class="ia"><label for="e-ia" style="margin:0">Pedir ajuste à IA</label><div class="sug">${['Legenda mais curta', 'Tom mais divertido', 'Outro tema', 'Traduzir para português'].map(s => `<button data-sug="${s}">${s}</button>`).join('')}</div><textarea id="e-ia" rows="2" placeholder="Ex.: troque o segundo termo e cite viagens"></textarea><button class="b p" data-ia>${ic('ia')}Aplicar ajuste</button></div></section>
+    <div class="ia"><label for="e-ia" style="margin:0">Pedir ajuste à IA</label><div class="sug">${['Legenda mais curta', 'Tom mais divertido', 'Outro tema', ...(base.editorias.get(p.ed)?.idioma === 'Português' ? [] : ['Traduzir para português'])].map(s => `<button data-sug="${s}">${s}</button>`).join('')}</div><textarea id="e-ia" rows="2" placeholder="Ex.: deixe o título mais direto e cite um exemplo"></textarea><button class="b p" data-ia>${ic('ia')}Aplicar ajuste</button></div></section>
   <section class="palco"><div class="tela"><canvas id="e-cv" aria-label="Prévia da arte"></canvas></div><div class="tira">${p.slides.map((_, i) => `<button class="lam" data-l="${i}" aria-current="${i === E.i}" aria-label="Lâmina ${i + 1}"><canvas></canvas></button>`).join('')}<button class="b ic" data-add aria-label="Adicionar lâmina" ${p.slides.length > 9 ? 'disabled' : ''}>${ic('mais')}</button><span class="esp"></span>${p.slides.length > 1 ? `<button class="b ic" data-mv="-1" aria-label="Mover lâmina para a esquerda" ${E.i ? '' : 'disabled'}>${ic('esq')}</button><button class="b ic" data-mv="1" aria-label="Mover lâmina para a direita" ${E.i < p.slides.length - 1 ? '' : 'disabled'}>${ic('dir')}</button>` : ''}<button class="b ic" data-dup aria-label="Duplicar lâmina" ${p.slides.length > 9 ? 'disabled' : ''}>${ic('copia')}</button>${p.slides.length > 1 ? `<button class="b x ic" data-del aria-label="Excluir lâmina">${ic('lixo')}</button>` : ''}</div></section></div></div>`;
   $$('.tira canvas').forEach((c, i) => desenhar(c, p, i, 160, urlFoto)); campos(); redesenhar(); estadoIA();
   $('#e-titulo').oninput = e => mudar('titulo', () => p.titulo = e.target.value);

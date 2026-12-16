@@ -11,7 +11,9 @@ sample.json = async (p, o) => { __calls.push({ p, imgs: o.images?.length, web: o
   if (p.startsWith('Você edita')) return p.includes('Altere só') ? { legenda: 'Legenda reescrita' } : { titulo: 'Ajustado', legenda: 'Nova', slides: [{ layout: 'capa', t: 'Travel', s: 'Vocabulary', foto: 'm-neon', tema: 'roxo' }] };
   const ds = p.match(/^DATAS: (.*)$/m)[1].match(/\d{4}-\d\d-\d\d/g);
   return { posts: ds.map((data, i) => p.includes('EDITORIA: Quotes') ? { data, titulo: 'Quote ' + data + ' <b>x</b>', legenda: 'Never Too Late!\n\nAre you ready? 🌟', busca: 'old portrait', slides: [{ layout: 'frase', t: '"It is never too late to be what you might have been."', s: 'George Eliot', tema: i % 2 ? 'lilas' : 'roxo', foto: i % 2 ? 'm-fones' : 'invalida' }] }
-    : { data, titulo: 'Travel Vocabulary', legenda: 'Pack your bags!', busca: 'airport', slides: [{ layout: 'capa', t: 'Travel', s: 'Vocabulary', foto: 'm-biblioteca', tema: 'roxo' }, { layout: 'lista', tema: 'branco', itens: [1, 2, 3, 4].map(n => ({ t: 'Globe trotter', d: 'Someone who travels widely and often around the world.' })) }, { layout: 'fim', tema: 'roxo' }] }) }; };
+    : { data, titulo: (p.match(/^EDITORIA: (.*)/m) || [])[1] + ' ' + data, legenda: 'Legenda de teste.', slides: exemplos(/carrossel/i.test((p.match(/^FORMATO: (.*)/m) || [])[1]) ? ['capa', 'lista', 'fim'] : ['texto'], i) }) }; };
+/* lâminas com os textos e temas de exemplo da própria marca */
+const exemplos = (ls, i) => ls.map(l => { const e = MARCA.exemplos.find(x => x.layout === l); return { ...e, foto: MARCA.fotos[i % (MARCA.fotos.length || 1)]?.id || null, cena: l === 'capa' || l === 'texto' ? 'A person in a bright room' : null }; });
 const all = { db, sample, assets: { upload: async () => ({ id: 'x' }), delete: async () => {} }, downloads: { save: async r => { __saved.push(r); return { status: 'saved' }; } } };
 window.claude = { use: async n => all[n] ?? null };
 }

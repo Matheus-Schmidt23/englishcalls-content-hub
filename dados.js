@@ -14,10 +14,10 @@ const dataCurta = s => { if (!s) return 'Sem data'; const d = deIso(s); return `
 /* ---------- armazenamento ----------
    Formato dos documentos (versão 2). Campos novos são bem-vindos; os formatos antigos são entendidos por NORMAL, na leitura.
    posts      { ed, data, planejado, hora, titulo, legenda, prop, status, mod, noMeta?, slides: [{ layout, t, s, itens, tema, foto, cena, ... }] }
-   editorias  { titulo, desc, formato, prop, idioma, freq, dias, diasA?, diasB?, hora, refs: [{ blob }], refTxt, web, ativa, modelo?, em }
+   editorias  { titulo, desc, formato, prop, idioma, freq, dias, diasA?, diasB?, hora, refs: [{ blob }], refTxt, web, fotoReal?, ativa, modelo?, em }
    fotos      { blob, nome, origem?, autoria?, fonte?, rosto?, em }
    config     marca: { assinatura } */
-const VERSAO = 2;
+const VERSAO = 2, MOTOR = '1.1.0'; /* formato dos dados; versão do motor, igual em todos os hubs */
 const COLS = ['posts', 'editorias', 'fotos', 'config'];
 const base = { posts: new Map(), editorias: new Map(), fotos: new Map(), config: new Map() };
 const est = { local: plataforma.local, pronto: false, aviso: '', ia: null, arquivos: null, imagens: null, baixar: null };
@@ -108,7 +108,7 @@ function salvarPost(id, p, antes) {
 /* cópia de tudo em um zip: os dados em JSON e os arquivos de imagem. Serve de segurança e para levar o Hub a outra plataforma */
 async function baixarBackup() {
   avisar('Montando o backup…'); let faltou = 0;
-  const arqs = [{ nome: 'dados.json', blob: new Blob([JSON.stringify({ formato: 'content-hub', versao: VERSAO, marca: MARCA.id, em: new Date().toISOString(), ...Object.fromEntries(COLS.map(c => [c, Object.fromEntries(base[c])])) }, null, 1)]) }];
+  const arqs = [{ nome: 'dados.json', blob: new Blob([JSON.stringify({ formato: 'content-hub', versao: VERSAO, motor: MOTOR, marca: MARCA.id, em: new Date().toISOString(), ...Object.fromEntries(COLS.map(c => [c, Object.fromEntries(base[c])])) }, null, 1)]) }];
   const ids = new Set([...[...base.fotos.values()].map(f => f.blob), ...[...base.editorias.values()].flatMap(e => e.refs.map(r => r.blob))].filter(b => b && !ehData(b)));
   for (const id of ids) try { const r = await fetch(plataforma.urlArquivo(id)); if (!r.ok) throw 0; const b = await r.blob(); arqs.push({ nome: `arquivos/${id}.${b.type.split('/')[1]?.replace('jpeg', 'jpg') || 'bin'}`, blob: b }); } catch { faltou++; }
   await baixar(`${MARCA.slug}-backup-${hoje()}.zip`, await zipar(arqs));
@@ -116,7 +116,7 @@ async function baixarBackup() {
 }
 
 /* ---------- fotos ---------- */
-const FOTOS_MARCA = MARCA.fotos, FOTOS_AUTORES = MARCA.citacoes ? MARCA.autores : [];
+const FOTOS_MARCA = MARCA.fotos, FOTOS_AUTORES = MARCA.citacoes ? MARCA.autores || [] : [];
 const fotos = () => [...[...base.fotos].map(([id, f]) => ({ ...f, id, src: f.blob ? plataforma.urlArquivo(f.blob) : f.src })).sort((a, b) => (b.em || 0) - (a.em || 0)), ...FOTOS_MARCA, ...FOTOS_AUTORES];
 /* referências das editorias: { blob } no armazenamento de arquivos; as antigas são a própria imagem em texto */
 const urlRef = r => typeof r === 'string' ? r : plataforma.urlArquivo(r.blob);
@@ -200,7 +200,7 @@ async function gerarImagem(cena, prop) { /* gera, guarda no Hub e devolve o id d
 }
 
 /* ---------- retratos em domínio público ---------- */
-const ACERVO = MARCA.citacoes ? MARCA.acervo : [];
+const ACERVO = MARCA.citacoes ? MARCA.acervo || [] : [];
 const noAcervo = nome => ACERVO.find(a => a.nomes.some(n => plano(n) === plano(nome)));
 const autoresNoHub = () => [...FOTOS_AUTORES.map(f => f.autor), ...[...base.fotos.values()].filter(f => f.origem === 'commons').map(f => f.autoria)];
 const autoresComRetrato = () => [...new Set([...autoresNoHub(), ...ACERVO.map(a => a.nomes[0])])];
@@ -320,7 +320,7 @@ const guiaIA = () => MARCA.guia.replace(/## Assinatura[\s\S]*/, '');
 const FORMATO = { estatico: 'Estático', carrossel: 'Carrossel' };
 const txt = (v, n) => String(v ?? '').trim().slice(0, n);
 function limparLamina(s) {
-  const l = LAYOUTS[s?.layout] ? s.layout : 'texto', L = LAYOUTS[l], o = { layout: l, t: txt(s?.t, 400), s: txt(s?.s, 300), tema: TEMAS[s?.tema] ? s.tema : TEMA0, foto: null };
+  const l = LAYOUTS[s?.layout] ? s.layout : 'texto', L = LAYOUTS[l], o = { layout: l, t: txt(s?.t, 400), s: txt(s?.s, 300), tema: TEMAS[s?.tema] ? s.tema : l === 'lista' ? MARCA.temaLista : TEMA0, foto: null };
   const id = l === 'frase' ? retrato(s?.s)?.id : s?.foto;
   if (L.foto && id && urlFoto(id)) { o.foto = id; Object.assign(o, enquadrar(id)); }
   if (L.foto && l !== 'frase' && txt(s?.cena, 500)) o.cena = txt(s.cena, 500);
@@ -367,8 +367,8 @@ Regras:
 - Um tema diferente por data. Aproveite datas comemorativas quando couber na editoria.
 - Quando a descrição listar categorias, elas são áreas de busca, não temas. Escolha dentro da categoria um assunto específico e use o nome dele na capa, no título e na legenda. Nunca use o nome da categoria como tema. Não repita a categoria em datas seguidas.
 ${MARCA.regras.map(r => `- ${r}\n`).join('')}${MARCA.citacoes ? '- Citações: só frases reais, com autoria que você conhece com segurança. Na dúvida, escolha outra.' : '- Só use fatos reais.'}${ed.web ? ' Confirme cada fato e citação na web.' : ''}
-- Não invente preços, descontos ou promoções que não estejam na descrição.
-- "legenda" vai sem assinatura e sem WhatsApp, porque o app acrescenta. Pode terminar com 1 ou 2 hashtags do tema.
+- Não invente preços, descontos ou promoções que não estejam na descrição.${ed.fotoReal ? '\n- Esta editoria usa só fotos reais, que a equipe coloca depois: "cena" é null em todas as lâminas.' : ''}
+- "legenda" vai sem assinatura e sem contatos, porque o app acrescenta. Pode terminar com 1 ou 2 hashtags do tema.
 
 Responda só com JSON: {"posts":[{"data":"AAAA-MM-DD","titulo":"nome interno curto","legenda":"...","slides":[...]}]}`;
 }
@@ -398,6 +398,7 @@ async function gerarMes(ano, mes, so) {
           const p = ps.find(x => x?.data === data) || (ps.some(x => ds.includes(x?.data)) ? null : ps[k]); if (!p) { erro ??= { code: 'invalid_json' }; continue; }
           let sl = (Array.isArray(p.slides) ? p.slides : []).slice(0, ed.formato === 'carrossel' ? 10 : 1).map(limparLamina);
           if (!sl.length) sl = [limparLamina({ layout: 'texto', t: p.titulo })];
+          if (ed.fotoReal) for (const l of sl) delete l.cena;
           const novo = await garantirRetrato({ ed: id, data, planejado: data, hora: ed.hora || '', titulo: txt(p.titulo, 120) || ed.titulo, legenda: txt(p.legenda, 2000) + '\n\n_\n' + assinatura(), prop: ed.prop, status: 'revisar', slides: sl }, true, ger.ctl.signal);
           if (!novo) { erro ??= { code: 'retrato' }; continue; }
           /* outra janela pode ter criado esta data enquanto a IA escrevia */
@@ -441,7 +442,7 @@ ${so === 'legenda' ? 'Altere só a legenda, preservando a assinatura final (depo
   if (typeof r?.legenda === 'string' && r.legenda.trim()) n.legenda = r.legenda.slice(0, 2200);
   if (so !== 'legenda') {
     if (r?.titulo) n.titulo = txt(r.titulo, 120);
-    if (Array.isArray(r?.slides) && r.slides.length) n.slides = r.slides.slice(0, 10).map((s, i) => { const a = post.slides[i] || {}, b = limparLamina(s); const mantem = b.layout !== 'frase' && a.layout !== 'frase' && LAYOUTS[b.layout].foto && a.foto && (!b.cena || b.cena === a.cena); if (mantem) { delete b.foto; if (a.cena) b.cena = a.cena; if (a.layout !== b.layout) for (const k of ['foto', 'px', 'py', 'zoom', 'esc']) if (a[k] !== undefined) b[k] = a[k]; } else if (a.foto === b.foto) for (const k of ['px', 'py', 'zoom', 'esc', 'rt', 'rq', 're', 'rd']) delete b[k]; return a.layout === b.layout ? { ...a, ...b } : b; });
+    if (Array.isArray(r?.slides) && r.slides.length) n.slides = r.slides.slice(0, 10).map((s, i) => { const a = post.slides[i] || {}, b = limparLamina(s); if (ed?.fotoReal) delete b.cena; const mantem = b.layout !== 'frase' && a.layout !== 'frase' && LAYOUTS[b.layout].foto && a.foto && (!b.cena || b.cena === a.cena); if (mantem) { delete b.foto; if (a.cena) b.cena = a.cena; if (a.layout !== b.layout) for (const k of ['foto', 'px', 'py', 'zoom', 'esc']) if (a[k] !== undefined) b[k] = a[k]; } else if (a.foto === b.foto) for (const k of ['px', 'py', 'zoom', 'esc', 'rt', 'rq', 're', 'rd']) delete b[k]; return a.layout === b.layout ? { ...a, ...b } : b; });
   }
   return n;
 }

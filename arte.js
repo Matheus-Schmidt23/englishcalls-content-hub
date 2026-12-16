@@ -8,7 +8,7 @@ const LAYOUTS = {
   capa: { n: 'Capa de carrossel', t: 'Tema', s: 'Complemento', foto: 1, logo: 1, uso: 'abre carrossel; título de 1 a 3 palavras e complemento de uma palavra em maiúsculas' },
   destaque: { n: 'Capa institucional', t: 'Título', s: 'Apoio', foto: 1, logo: 1, uso: 'abre post de venda ou serviço; título curto e apoio em maiúsculas' },
   texto: { n: 'Foto com texto', t: 'Texto', s: 'Apoio', foto: 1, logo: 1, uso: 'uma afirmação forte sobre foto' },
-  lista: { n: 'Lista de termos', t: 'Título (opcional)', itens: 'Termo e definição', max: 5, uso: 'até 4 termos com definição curta' },
+  lista: { n: 'Lista', t: 'Título (opcional)', itens: 'Item e explicação', max: 5, uso: 'até 4 itens com explicação curta' },
   blocos: { n: 'Blocos', t: 'Introdução', itens: 'Blocos', max: 4, so: 1, uso: 'introdução e 4 blocos de até 4 palavras' },
   cta: { n: 'Chamada', t: 'Chamada', s: 'Próximo passo', foto: 1, uso: 'oferta ou convite para a ação; foto em tela cheia ou fundo da marca' },
   fim: { n: 'Encerramento', t: 'Texto (opcional)', uso: 'última lâmina de carrossel, com ícones de curtir, salvar, comentar e enviar' },
@@ -37,7 +37,7 @@ function carregar(src) {
   return imgs.get(src);
 }
 
-const [BALAO, MIOLO] = MARCA.simbolo.map(d => new Path2D(d));
+const [BALAO, MIOLO] = [].concat(MARCA.simbolo || []).map(d => new Path2D(d));
 const TRACO = {
   coracao: 'M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z',
   salvar: 'M5 3h14v18l-7-5.5L5 21z',
@@ -157,7 +157,7 @@ async function desenhar(canvas, post, i, larg = 1080, fotoUrl = () => null) {
       g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(.55, `rgba(0,0,0,${e * .72})`); g.addColorStop(1, `rgba(0,0,0,${e})`);
       c.fillStyle = g; c.fillRect(0, 0, W, H);
     } else {
-      balao(c, 330, -190, 1000, ...T.simbolo);
+      if (BALAO) balao(c, 330, -190, 1000, ...(T.simbolo || [T.alt]));
     }
   }
 
@@ -181,7 +181,10 @@ async function desenhar(canvas, post, i, larg = 1080, fotoUrl = () => null) {
     }
     const a = bloco(c, String(s.s || '').toUpperCase(), { peso: 500, px: 37 * k, larg: LU - 170, lh: 1.22 });
     const t = bloco(c, s.t, { peso: 900, px: 102 * k, larg: LU, alt: H * .42, lh: .98 });
-    const y = H - 108 - pe - a.h - 36 - t.h + dy;
+    let y = H - 108 - pe - a.h - 36 - t.h + dy;
+    /* título comprido não passa por baixo do círculo da seta: sobe até ficar livre */
+    const topo = H - 276 - pe; fonte(c, t.peso, t.px);
+    if (t.ls.some((l, n) => y + (n + 1) * t.px * t.lh > topo && M + c.measureText(l).width > 796)) y = Math.min(y, topo - t.h);
     pintar(c, a, M, pintar(c, t, M, y, ink) + 36, ink);
     c.fillStyle = claro ? COR.principal : '#fff'; c.beginPath(); c.arc(888, H - 186 - pe, 76, 0, 7); c.fill();
     icone(c, 'seta', 850, H - 224 - pe, 76, claro ? '#fff' : COR.principal, 2.2);
