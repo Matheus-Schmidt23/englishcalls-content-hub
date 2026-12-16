@@ -1,0 +1,7 @@
+/* Cores e fonte da interface do Hub. Par light-dark: modo claro, modo escuro. */
+:root{color-scheme:light dark;
+  --marca:#5F57A1;--marca2:#ABA4D1;--fundo:#4b4488;--fonte:Montserrat,Arial,sans-serif;
+  --bg:light-dark(#f4f2fb,#17142b);--sup:light-dark(#fff,#221e3d);--sup2:light-dark(#e9e6f6,#2e2952);
+  --ink:light-dark(#262145,#f1effa);--ink2:light-dark(#5b5580,#b9b3da);--lin:light-dark(#d6d1ec,#3d3769);
+  --ac:light-dark(#5F57A1,#b5aee0);--acink:light-dark(#fff,#1d1936);--erro:light-dark(#b3263c,#ff9aa8);
+  --palco:light-dark(#dcd8ef,#100e1f);--escuro:#1d1936;--escuro2:#2b2550;--claro:#eceaf8}
